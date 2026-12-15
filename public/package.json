@@ -1,7 +1,8 @@
+
 {
   "name": "super-mario-online",
   "version": "1.0.0",
-  "description": "بازی سکوبازی آنلاین چندنفره",
+  "description": "Online multiplayer platform game",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
