@@ -1,3 +1,4 @@
+
 const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
@@ -6,53 +7,80 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-app.use(express.static("public"));
+app.use(express.static(__dirname));
 
 const rooms = {};
+const colors = [
+ "#ef4444","#7c3aed","#0891b2",
+ "#16a34a","#ea580c","#db2777",
+ "#4f46e5","#854d0e","#0f766e",
+ "#9333ea","#be123c","#0369a1"
+];
 
 io.on("connection", socket => {
-  socket.on("joinRoom", ({room, name}) => {
-    room = String(room).toUpperCase().slice(0,8);
 
-    if (!rooms[room]) rooms[room] = {};
+ socket.on("joinRoom", data => {
+  const room = String(data.room || "")
+   .toUpperCase().replace(/[^A-Z0-9]/g,"")
+   .slice(0,8);
 
-    if (Object.keys(rooms[room]).length >= 12) {
-      socket.emit("errorMessage", "اتاق پر است!");
-      return;
-    }
+  if(!room) return;
 
-    rooms[room][socket.id] = {
-      id: socket.id,
-      name: String(name || "بازیکن").slice(0,14),
-      x: 60,
-      y: 310
-    };
+  if(!rooms[room]) rooms[room] = {};
 
-    socket.join(room);
-    socket.data.room = room;
+  if(Object.keys(rooms[room]).length >= 12){
+   socket.emit("errorMessage","اتاق پر است!");
+   return;
+  }
 
-    io.to(room).emit("players", Object.values(rooms[room]));
-  });
+  const player = {
+   id:socket.id,
+   name:String(data.name || "بازیکن").slice(0,14),
+   x:60,
+   y:310,
+   color:colors[Object.keys(rooms[room]).length]
+  };
 
-  socket.on("move", position => {
-    const room = socket.data.room;
-    if (!room || !rooms[room] || !rooms[room][socket.id]) return;
+  rooms[room][socket.id] = player;
+  socket.join(room);
+  socket.data.room = room;
 
-    const player = rooms[room][socket.id];
-    player.x = Math.max(0, Math.min(670, Number(position.x) || 0));
-    player.y = Math.max(0, Math.min(310, Number(position.y) || 0));
+  socket.emit("joined",player);
+  io.to(room).emit("players",Object.values(rooms[room]));
+ });
 
-    socket.to(room).emit("playerMove", player);
-  });
+ socket.on("move",position=>{
+  const room=socket.data.room;
+  if(!room || !rooms[room]) return;
 
-  socket.on("disconnect", () => {
-    const room = socket.data.room;
-    if (room && rooms[room]) {
-      delete rooms[room][socket.id];
-      io.to(room).emit("players", Object.values(rooms[room]));
-      if (Object.keys(rooms[room]).length === 0) delete rooms[room];
-    }
-  });
+  const player=rooms[room][socket.id];
+  if(!player) return;
+
+  const px=Number(position.x);
+  const py=Number(position.y);
+
+  if(!Number.isFinite(px)||!Number.isFinite(py)) return;
+
+  player.x=Math.max(0,Math.min(670,px));
+  player.y=Math.max(0,Math.min(310,py));
+
+  socket.to(room).emit("playerMove",player);
+ });
+
+ socket.on("disconnect",()=>{
+  const room=socket.data.room;
+  if(!room || !rooms[room]) return;
+
+  delete rooms[room][socket.id];
+
+  io.to(room).emit("players",Object.values(rooms[room]));
+
+  if(Object.keys(rooms[room]).length===0){
+   delete rooms[room];
+  }
+ });
 });
 
-server.listen(process.env.PORT || 3000, "0.0.0.0");
+server.listen(process.env.PORT || 3000,"0.0.0.0",()=>{
+ console.log("Game server started");
+});
